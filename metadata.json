@@ -1,0 +1,6 @@
+{
+  "name": "RACLIB — Smart College Library System",
+  "description": "RACLIB college library book discovery, department exploration, rack and shelf location tracking, circulation management, and AI-assisted catalogue search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

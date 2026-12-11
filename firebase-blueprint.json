@@ -1,0 +1,317 @@
+{
+  "entities": {
+    "Department": {
+      "title": "Department",
+      "description": "Academic department in the college library with fixed display order and visual asset.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "integer" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "description": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isSampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "order", "name", "code", "isSampleData", "createdAt", "updatedAt"]
+    },
+    "Rack": {
+      "title": "Rack",
+      "description": "Physical library rack assigned to a department with configurable shelves.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rackCode": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "shelfCount": { "type": "integer" },
+        "shelves": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isSampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "rackCode", "departmentId", "departmentName", "shelfCount", "shelves", "isSampleData", "createdAt", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Library catalogue book record with copy counts, publication details, and verified rack/shelf location.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "rackId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shelfNumber": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "physicalOrderIndex": { "type": "integer" },
+        "edition": { "type": "string", "maxLength": 64 },
+        "publisher": { "type": "string", "maxLength": 160 },
+        "publicationYear": { "type": "string", "maxLength": 16 },
+        "isbn": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "totalCopies": { "type": "integer" },
+        "availableCopies": { "type": "integer" },
+        "coverUrl": { "type": "string", "maxLength": 1000 },
+        "coverStatus": { "type": "string", "enum": ["confirmed", "placeholder"] },
+        "availability": { "type": "string", "enum": ["available", "borrowed", "maintenance"] },
+        "currentBorrowId": { "type": "string", "maxLength": 64 },
+        "currentBorrowerRoll": { "type": "string", "maxLength": 48 },
+        "isSampleData": { "type": "boolean" },
+        "updatedByAdminEmail": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookId", "title", "author", "departmentId", "departmentName", "rackId", "shelfNumber", "physicalOrderIndex", "totalCopies", "availableCopies", "coverStatus", "availability", "isSampleData", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Pre-authorized college student record with department, admission year, and hashed password credentials.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rollNumber": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "rollNormalized": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "departmentName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "admissionYear": { "type": "string", "maxLength": 16 },
+        "serialNumber": { "type": "string", "maxLength": 16 },
+        "authEmail": { "type": "string", "maxLength": 180 },
+        "collegeEmail": { "type": "string", "maxLength": 180 },
+        "year": { "type": "string", "maxLength": 24 },
+        "activationCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "activated": { "type": "boolean" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "activeBorrowCount": { "type": "integer" },
+        "activeBorrowId": { "type": "string", "maxLength": 64 },
+        "isSampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "rollNumber", "rollNormalized", "fullName", "departmentId", "departmentName", "authEmail", "activationCode", "activated", "uid", "activeBorrowCount", "isSampleData", "createdAt", "updatedAt"]
+    },
+    "StudentRollIndex": {
+      "title": "StudentRollIndex",
+      "description": "Non-PII lookup index allowing single-document verification of whether a roll number is registered and activated.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rollNormalized": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "activated": { "type": "boolean" },
+        "isSampleData": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "rollNormalized", "departmentId", "activated", "isSampleData", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user role and link profile keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["student", "admin", "super_admin"] },
+        "email": { "type": "string", "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "studentDocId": { "type": "string", "maxLength": 64 },
+        "rollNumber": { "type": "string", "maxLength": 48 },
+        "adminRecordId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "AdminDirectoryEntry": {
+      "title": "AdminDirectoryEntry",
+      "description": "Super Admin managed directory of authorized administrator accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 180 },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "uid": { "type": "string", "maxLength": 128 },
+        "isSampleData": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "staffId", "name", "email", "role", "status", "uid", "isSampleData", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminSessionRecord": {
+      "title": "AdminSessionRecord",
+      "description": "UID-keyed active admin authorization record used for RBAC checks in rules.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "adminRecordId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 180 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "adminRecordId", "email", "name", "role", "status", "createdAt", "updatedAt"]
+    },
+    "BorrowTransaction": {
+      "title": "BorrowTransaction",
+      "description": "Immutable-history circulation transaction for book issue and return.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookDocId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "bookId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "bookTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "bookCoverUrl": { "type": "string", "maxLength": 1000 },
+        "studentDocId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "studentRollNumber": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "issueDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "durationDays": { "type": "integer" },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "actualReturnDate": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["borrowed", "returned"] },
+        "issuedByAdminEmail": { "type": "string", "maxLength": 180 },
+        "issuedByAdminName": { "type": "string", "maxLength": 120 },
+        "returnedByAdminEmail": { "type": "string", "maxLength": 180 },
+        "returnedByAdminName": { "type": "string", "maxLength": 120 },
+        "isSampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookDocId", "bookId", "bookTitle", "studentDocId", "studentRollNumber", "studentName", "issueDate", "durationDays", "dueDate", "status", "issuedByAdminEmail", "isSampleData", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app return reminder or circulation alert for a student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentDocId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "txId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "bookTitle": { "type": "string", "maxLength": 240 },
+        "type": { "type": "string", "enum": ["due_soon", "due_today", "overdue", "issued", "returned"] },
+        "message": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "dismissed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentDocId", "txId", "bookTitle", "type", "message", "read", "dismissed", "createdAt", "updatedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Audit log entry recording important administrator actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 180 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "super_admin"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "targetId": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorEmail", "actorName", "actorRole", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "LibrarySettings": {
+      "title": "LibrarySettings",
+      "description": "Configurable circulation rules and rack capacity planning settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "maxBorrowLimitPerStudent": { "type": "integer" },
+        "defaultLoanDays": { "type": "integer" },
+        "rackNamingPattern": { "type": "string", "maxLength": 64 },
+        "shelvesPerRack": { "type": "integer" },
+        "estimatedTotalRacks": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 180 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "maxBorrowLimitPerStudent", "defaultLoanDays", "rackNamingPattern", "shelvesPerRack", "estimatedTotalRacks", "updatedBy", "updatedAt"]
+    },
+    "SystemSeedStatus": {
+      "title": "SystemSeedStatus",
+      "description": "Non-PII sentinel status tracking whether the 15 departments and 900 sample student records have been seeded once.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "studentsSeeded": { "type": "boolean" },
+        "studentCount": { "type": "integer" },
+        "departmentsSeeded": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 180 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentsSeeded", "studentCount", "departmentsSeeded", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/departments/{deptId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "15 academic departments displayed in fixed order."
+    },
+    "/racks/{rackId}": {
+      "schema": { "$ref": "#/entities/Rack" },
+      "description": "50 sample department racks and 4 shelves per rack."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Library book catalogue items with copy counts and verified rack/shelf locations."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Pre-authorized college student records (PII restricted to owner and active admins)."
+    },
+    "/student_roll_index/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRollIndex" },
+      "description": "Non-PII single-document lookup index for verifying registered roll numbers and activation state."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user role and identity binding keyed by Firebase UID."
+    },
+    "/admin_directory/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminDirectoryEntry" },
+      "description": "Super Admin managed roster of authorized admin accounts."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminSessionRecord" },
+      "description": "UID-keyed admin permissions and active/disabled status."
+    },
+    "/borrow_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/BorrowTransaction" },
+      "description": "Book issue and return history records (preserved permanently)."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Student-scoped return reminders and circulation notifications."
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Immutable administrator audit trail."
+    },
+    "/library_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/LibrarySettings" },
+      "description": "Library circulation limit and rack planning settings."
+    },
+    "/system_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/SystemSeedStatus" },
+      "description": "Non-PII directory initialization sentinel status."
+    }
+  }
+}

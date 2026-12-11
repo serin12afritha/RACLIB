@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --raclib-cream: #EDE3D2;
+    --raclib-olive: #343A25;
+    --raclib-beige: #B7A78C;
+    --raclib-sand: #D6C8B2;
+    --raclib-paper: #F5EFE4;
+    --raclib-ink: #232818;
+    --raclib-muted: #5C5142;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--raclib-cream);
+    color: var(--raclib-ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-code {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.raclib-glass {
+  background-color: rgba(214, 200, 178, 0.62);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}

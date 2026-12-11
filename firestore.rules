@@ -1,0 +1,653 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedGoogleUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isStudentPasswordUser() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('.*@student\\.raclib\\.edu$');
+    }
+
+    function isAuthenticatedMember() {
+      return isVerifiedGoogleUser() || isStudentPasswordUser();
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedGoogleUser() && request.auth.token.email == 'replace-with-super-admin-email@example.com';
+    }
+
+    function hasActiveAdminDoc() {
+      return isVerifiedGoogleUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isActiveAdmin() {
+      return isBootstrappedSuperAdmin() || hasActiveAdminDoc();
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (
+        hasActiveAdminDoc()
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+      );
+    }
+
+    function hasStudentProfileDoc() {
+      return isAuthenticatedMember()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student'
+        && 'studentDocId' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function ownsStudentDocByProfile(studentDocId) {
+      return hasStudentProfileDoc()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.studentDocId == studentDocId;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['id', 'order', 'name', 'code', 'isSampleData', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'order', 'name', 'code', 'description', 'imageUrl', 'isSampleData', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.order is int && data.order >= 1 && data.order <= 100
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24
+        && isOptionalString(data, 'description', 500)
+        && isOptionalString(data, 'imageUrl', 500)
+        && data.isSampleData is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRack(data) {
+      return data.keys().hasAll(['id', 'rackCode', 'departmentId', 'departmentName', 'shelfCount', 'shelves', 'isSampleData', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'rackCode', 'departmentId', 'departmentName', 'shelfCount', 'shelves', 'notes', 'isSampleData', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.rackCode is string && data.rackCode.size() >= 2 && data.rackCode.size() <= 48
+        && isValidId(data.departmentId)
+        && data.departmentName is string && data.departmentName.size() >= 2 && data.departmentName.size() <= 140
+        && data.shelfCount is int && data.shelfCount >= 1 && data.shelfCount <= 10
+        && data.shelves is list && data.shelves.size() >= 1 && data.shelves.size() <= 10 && data.shelves[0] is string
+        && isOptionalString(data, 'notes', 300)
+        && data.isSampleData is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll([
+          'id', 'bookId', 'title', 'author', 'departmentId', 'departmentName',
+          'rackId', 'shelfNumber', 'physicalOrderIndex', 'totalCopies', 'availableCopies',
+          'coverStatus', 'availability', 'isSampleData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'bookId', 'title', 'author', 'description', 'departmentId',
+          'departmentName', 'rackId', 'shelfNumber', 'physicalOrderIndex',
+          'edition', 'publisher', 'publicationYear', 'isbn', 'subject',
+          'totalCopies', 'availableCopies', 'coverUrl', 'coverStatus',
+          'availability', 'currentBorrowId', 'currentBorrowerRoll',
+          'isSampleData', 'updatedByAdminEmail', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.bookId is string && data.bookId.size() >= 2 && data.bookId.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 160
+        && isOptionalString(data, 'description', 2000)
+        && isValidId(data.departmentId)
+        && data.departmentName is string && data.departmentName.size() >= 2 && data.departmentName.size() <= 140
+        && isValidId(data.rackId)
+        && data.shelfNumber is string && data.shelfNumber.size() >= 1 && data.shelfNumber.size() <= 24
+        && data.physicalOrderIndex is int && data.physicalOrderIndex >= 0 && data.physicalOrderIndex <= 1000000
+        && isOptionalString(data, 'edition', 64)
+        && isOptionalString(data, 'publisher', 160)
+        && isOptionalString(data, 'publicationYear', 16)
+        && isOptionalString(data, 'isbn', 40)
+        && isOptionalString(data, 'subject', 120)
+        && data.totalCopies is int && data.totalCopies >= 0 && data.totalCopies <= 500
+        && data.availableCopies is int && data.availableCopies >= 0 && data.availableCopies <= data.totalCopies
+        && isOptionalString(data, 'coverUrl', 1000)
+        && data.coverStatus in ['confirmed', 'placeholder']
+        && data.availability in ['available', 'borrowed', 'maintenance']
+        && isOptionalString(data, 'currentBorrowId', 64)
+        && isOptionalString(data, 'currentBorrowerRoll', 48)
+        && data.isSampleData is bool
+        && isOptionalString(data, 'updatedByAdminEmail', 180)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'id', 'rollNumber', 'rollNormalized', 'fullName', 'departmentId',
+          'departmentName', 'authEmail', 'activationCode', 'activated', 'uid',
+          'activeBorrowCount', 'isSampleData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'rollNumber', 'rollNormalized', 'fullName', 'departmentId',
+          'departmentName', 'admissionYear', 'serialNumber', 'authEmail',
+          'collegeEmail', 'year', 'activationCode', 'activated', 'uid',
+          'passwordHash', 'activeBorrowCount', 'activeBorrowId',
+          'isSampleData', 'activatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.rollNumber is string && data.rollNumber.size() >= 2 && data.rollNumber.size() <= 48
+        && data.rollNormalized is string && data.rollNormalized.size() >= 2 && data.rollNormalized.size() <= 48
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && isValidId(data.departmentId)
+        && data.departmentName is string && data.departmentName.size() >= 2 && data.departmentName.size() <= 140
+        && isOptionalString(data, 'admissionYear', 16)
+        && isOptionalString(data, 'serialNumber', 16)
+        && data.authEmail is string && data.authEmail.size() >= 5 && data.authEmail.size() <= 180
+        && isOptionalString(data, 'collegeEmail', 180)
+        && isOptionalString(data, 'year', 24)
+        && data.activationCode is string && data.activationCode.size() >= 4 && data.activationCode.size() <= 32
+        && data.activated is bool
+        && data.uid is string && data.uid.size() <= 128
+        && isOptionalString(data, 'passwordHash', 256)
+        && data.activeBorrowCount is int && data.activeBorrowCount >= 0 && data.activeBorrowCount <= 20
+        && isOptionalString(data, 'activeBorrowId', 64)
+        && data.isSampleData is bool
+        && (!('activatedAt' in data) || data.activatedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentRollIndex(data) {
+      return data.keys().hasAll(['id', 'rollNormalized', 'departmentId', 'activated', 'isSampleData', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'rollNormalized', 'departmentId', 'activated', 'isSampleData', 'updatedAt'])
+        && isValidId(data.id)
+        && data.rollNormalized is string && data.rollNormalized.size() >= 2 && data.rollNormalized.size() <= 48
+        && isValidId(data.departmentId)
+        && data.activated is bool
+        && data.isSampleData is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'role', 'email', 'displayName', 'studentDocId',
+          'rollNumber', 'adminRecordId', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.role in ['student', 'admin', 'super_admin']
+        && data.email is string && data.email.size() <= 180
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isOptionalString(data, 'studentDocId', 64)
+        && isOptionalString(data, 'rollNumber', 48)
+        && isOptionalString(data, 'adminRecordId', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDirectoryEntry(data) {
+      return data.keys().hasAll(['id', 'staffId', 'name', 'email', 'role', 'status', 'uid', 'isSampleData', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'staffId', 'name', 'email', 'role', 'status', 'uid', 'isSampleData', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.staffId is string && data.staffId.size() >= 2 && data.staffId.size() <= 48
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 180
+        && data.role in ['admin', 'super_admin']
+        && data.status in ['active', 'disabled']
+        && data.uid is string && data.uid.size() <= 128
+        && data.isSampleData is bool
+        && data.createdBy is string && data.createdBy.size() <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSessionRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'adminRecordId', 'email', 'name', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'adminRecordId', 'email', 'name', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.adminRecordId)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 180
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.role in ['admin', 'super_admin']
+        && data.status in ['active', 'disabled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBorrowTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'bookDocId', 'bookId', 'bookTitle', 'studentDocId',
+          'studentRollNumber', 'studentName', 'issueDate', 'durationDays',
+          'dueDate', 'status', 'issuedByAdminEmail', 'isSampleData',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'bookDocId', 'bookId', 'bookTitle', 'bookCoverUrl',
+          'studentDocId', 'studentUid', 'studentRollNumber', 'studentName',
+          'issueDate', 'durationDays', 'dueDate', 'actualReturnDate',
+          'status', 'issuedByAdminEmail', 'issuedByAdminName',
+          'returnedByAdminEmail', 'returnedByAdminName', 'isSampleData',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.bookDocId)
+        && data.bookId is string && data.bookId.size() >= 2 && data.bookId.size() <= 64
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 240
+        && isOptionalString(data, 'bookCoverUrl', 1000)
+        && isValidId(data.studentDocId)
+        && isOptionalString(data, 'studentUid', 128)
+        && data.studentRollNumber is string && data.studentRollNumber.size() >= 2 && data.studentRollNumber.size() <= 48
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && data.issueDate is string && data.issueDate.size() == 10
+        && data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365
+        && data.dueDate is string && data.dueDate.size() == 10
+        && isOptionalString(data, 'actualReturnDate', 10)
+        && data.status in ['borrowed', 'returned']
+        && data.issuedByAdminEmail is string && data.issuedByAdminEmail.size() <= 180
+        && isOptionalString(data, 'issuedByAdminName', 120)
+        && isOptionalString(data, 'returnedByAdminEmail', 180)
+        && isOptionalString(data, 'returnedByAdminName', 120)
+        && data.isSampleData is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'studentDocId', 'txId', 'bookTitle', 'type', 'message', 'read', 'dismissed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'studentDocId', 'studentUid', 'txId', 'bookTitle', 'type', 'message', 'read', 'dismissed', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.studentDocId)
+        && isOptionalString(data, 'studentUid', 128)
+        && isValidId(data.txId)
+        && data.bookTitle is string && data.bookTitle.size() <= 240
+        && data.type in ['due_soon', 'due_today', 'overdue', 'issued', 'returned']
+        && data.message is string && data.message.size() <= 400
+        && data.read is bool
+        && data.dismissed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminActivityLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'actorEmail', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorUid', 'actorEmail', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && isValidId(data.id)
+        && data.actorUid == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() <= 180
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.actorRole in ['admin', 'super_admin']
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 64
+        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 48
+        && data.targetId is string && data.targetId.size() <= 64
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLibrarySettings(data) {
+      return data.keys().hasAll(['id', 'maxBorrowLimitPerStudent', 'defaultLoanDays', 'rackNamingPattern', 'shelvesPerRack', 'estimatedTotalRacks', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'maxBorrowLimitPerStudent', 'defaultLoanDays', 'rackNamingPattern', 'shelvesPerRack', 'estimatedTotalRacks', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && data.maxBorrowLimitPerStudent is int && data.maxBorrowLimitPerStudent >= 1 && data.maxBorrowLimitPerStudent <= 10
+        && data.defaultLoanDays is int && data.defaultLoanDays >= 1 && data.defaultLoanDays <= 90
+        && data.rackNamingPattern is string && data.rackNamingPattern.size() >= 2 && data.rackNamingPattern.size() <= 64
+        && data.shelvesPerRack is int && data.shelvesPerRack >= 1 && data.shelvesPerRack <= 10
+        && data.estimatedTotalRacks is int && data.estimatedTotalRacks >= 1 && data.estimatedTotalRacks <= 1000
+        && data.updatedBy is string && data.updatedBy.size() <= 180
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeedStatus(data) {
+      return data.keys().hasAll(['id', 'studentsSeeded', 'studentCount', 'departmentsSeeded', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'studentsSeeded', 'studentCount', 'departmentsSeeded', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && data.studentsSeeded is bool
+        && data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 100000
+        && data.departmentsSeeded is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 180
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Departments
+    match /departments/{deptId} {
+      allow get: if isValidId(deptId) && isAuthenticatedMember();
+      allow list: if isAuthenticatedMember();
+      allow create: if isValidId(deptId) && isActiveAdmin()
+        && isValidDepartment(incoming())
+        && incoming().id == deptId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(deptId) && isActiveAdmin()
+        && isValidDepartment(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(deptId) && isSuperAdmin();
+    }
+
+    // 2. Racks
+    match /racks/{rackId} {
+      allow get: if isValidId(rackId) && isAuthenticatedMember();
+      allow list: if isAuthenticatedMember();
+      allow create: if isValidId(rackId) && isActiveAdmin()
+        && isValidRack(incoming())
+        && incoming().id == rackId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(rackId) && isActiveAdmin()
+        && isValidRack(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(rackId) && isActiveAdmin();
+    }
+
+    // 3. Books
+    match /books/{bookId} {
+      allow get: if isValidId(bookId) && isAuthenticatedMember();
+      allow list: if isAuthenticatedMember();
+      allow create: if isValidId(bookId) && isActiveAdmin()
+        && isValidBook(incoming())
+        && incoming().id == bookId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId) && isActiveAdmin()
+        && isValidBook(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bookId) && isActiveAdmin();
+    }
+
+    // 4. Student Roll Index (Non-PII exact single-doc lookup for roll number verification)
+    match /student_roll_index/{studentId} {
+      allow get: if isValidId(studentId);
+      allow list: if isActiveAdmin();
+      allow create: if isValidId(studentId) && isActiveAdmin()
+        && isValidStudentRollIndex(incoming())
+        && incoming().id == studentId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(studentId)
+        && isValidStudentRollIndex(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && (
+          isActiveAdmin() || (
+            isAuthenticatedMember()
+            && existing().activated == false
+            && incoming().activated == true
+            && getAfter(/databases/$(database)/documents/students/$(studentId)).data.uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activated', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(studentId) && isSuperAdmin();
+    }
+
+    // 5. Students (PII isolated: active admins or owning student UID only)
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isActiveAdmin() || (isAuthenticatedMember() && existing().uid == request.auth.uid)
+      );
+      allow list: if isActiveAdmin() || (isAuthenticatedMember() && existing().uid == request.auth.uid);
+      allow create: if isValidId(studentId) && isActiveAdmin()
+        && isValidStudent(incoming())
+        && incoming().id == studentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(studentId) && isValidStudent(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isActiveAdmin() || (
+            isAuthenticatedMember()
+            && existing().activated == false
+            && existing().uid == ''
+            && incoming().activated == true
+            && incoming().uid == request.auth.uid
+            && incoming().activationCode == existing().activationCode
+            && (
+              (isStudentPasswordUser() && existing().authEmail == request.auth.token.email)
+              || isVerifiedGoogleUser()
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activated', 'uid', 'passwordHash', 'activatedAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(studentId) && isSuperAdmin();
+    }
+
+    // 6. User Profiles (Own UID only or active Admin)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isActiveAdmin() || (isAuthenticatedMember() && uid == request.auth.uid));
+      allow list: if isActiveAdmin();
+      allow create: if isValidId(uid) && isAuthenticatedMember()
+        && isValidUserProfile(incoming(), uid)
+        && uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().role == 'student'
+            && 'studentDocId' in incoming()
+            && isValidId(incoming().studentDocId)
+            && getAfter(/databases/$(database)/documents/students/$(incoming().studentDocId)).data.uid == uid
+            && getAfter(/databases/$(database)/documents/students/$(incoming().studentDocId)).data.activated == true
+          )
+          || isBootstrappedSuperAdmin()
+          || (
+            isVerifiedGoogleUser()
+            && incoming().role in ['admin', 'super_admin']
+            && existsAfter(/databases/$(database)/documents/admins/$(uid))
+          )
+        );
+      allow update: if isValidId(uid) && isAuthenticatedMember()
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() || (
+            uid == request.auth.uid
+            && incoming().role == existing().role
+            && (!('studentDocId' in existing()) || ('studentDocId' in incoming() && incoming().studentDocId == existing().studentDocId))
+            && (!('rollNumber' in existing()) || ('rollNumber' in incoming() && incoming().rollNumber == existing().rollNumber))
+            && (
+              !('studentDocId' in incoming())
+              || (
+                isValidId(incoming().studentDocId)
+                && getAfter(/databases/$(database)/documents/students/$(incoming().studentDocId)).data.uid == uid
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'studentDocId', 'rollNumber', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && isSuperAdmin();
+    }
+
+    // 7. Admin Directory (Super Admin managed roster; invited verified email can read own invite)
+    match /admin_directory/{adminId} {
+      allow get: if isValidId(adminId) && (
+        isSuperAdmin() || isActiveAdmin() || (isVerifiedGoogleUser() && existing().email == request.auth.token.email)
+      );
+      allow list: if isSuperAdmin() || (isVerifiedGoogleUser() && existing().email == request.auth.token.email);
+      allow create: if isValidId(adminId) && isSuperAdmin()
+        && isValidAdminDirectoryEntry(incoming())
+        && incoming().id == adminId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(adminId) && isValidAdminDirectoryEntry(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() || (
+            isVerifiedGoogleUser()
+            && existing().email == request.auth.token.email
+            && existing().status == 'active'
+            && incoming().uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(adminId) && isSuperAdmin();
+    }
+
+    // 8. Admins (UID-keyed RBAC gate; strictly tied to verified Google Auth + active admin_directory)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isSuperAdmin() || (isVerifiedGoogleUser() && uid == request.auth.uid));
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(uid) && isVerifiedGoogleUser()
+        && isValidAdminSessionRecord(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedSuperAdmin()
+          || isSuperAdmin()
+          || (
+            uid == request.auth.uid
+            && exists(/databases/$(database)/documents/admin_directory/$(incoming().adminRecordId))
+            && get(/databases/$(database)/documents/admin_directory/$(incoming().adminRecordId)).data.email == request.auth.token.email
+            && get(/databases/$(database)/documents/admin_directory/$(incoming().adminRecordId)).data.status == 'active'
+            && incoming().role == get(/databases/$(database)/documents/admin_directory/$(incoming().adminRecordId)).data.role
+            && incoming().status == 'active'
+          )
+        );
+      allow update: if isValidId(uid) && isSuperAdmin()
+        && isValidAdminSessionRecord(incoming(), uid)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isSuperAdmin();
+    }
+
+    // 9. Borrow Transactions
+    match /borrow_transactions/{txId} {
+      allow get: if isValidId(txId) && (
+        isActiveAdmin()
+        || ownsStudentDocByProfile(existing().studentDocId)
+        || (isAuthenticatedMember() && 'studentUid' in existing() && existing().studentUid == request.auth.uid)
+      );
+      allow list: if isActiveAdmin()
+        || ownsStudentDocByProfile(existing().studentDocId)
+        || (isAuthenticatedMember() && 'studentUid' in existing() && existing().studentUid == request.auth.uid);
+      allow create: if isValidId(txId) && isActiveAdmin()
+        && isValidBorrowTransaction(incoming())
+        && incoming().id == txId
+        && incoming().status == 'borrowed'
+        && exists(/databases/$(database)/documents/books/$(incoming().bookDocId))
+        && exists(/databases/$(database)/documents/students/$(incoming().studentDocId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(txId) && isActiveAdmin()
+        && isValidBorrowTransaction(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().bookDocId == existing().bookDocId
+        && incoming().studentDocId == existing().studentDocId
+        && existing().status == 'borrowed'
+        && incoming().status == 'returned'
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'actualReturnDate', 'returnedByAdminEmail', 'returnedByAdminName', 'updatedAt'
+        ])
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(txId) && isSuperAdmin() && existing().isSampleData == true;
+    }
+
+    // 10. Notifications
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isActiveAdmin()
+        || ownsStudentDocByProfile(existing().studentDocId)
+        || (isAuthenticatedMember() && 'studentUid' in existing() && existing().studentUid == request.auth.uid)
+      );
+      allow list: if isActiveAdmin()
+        || ownsStudentDocByProfile(existing().studentDocId)
+        || (isAuthenticatedMember() && 'studentUid' in existing() && existing().studentUid == request.auth.uid);
+      allow create: if isValidId(notifId) && isActiveAdmin()
+        && isValidNotification(incoming())
+        && incoming().id == notifId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notifId) && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isActiveAdmin() || (
+            isAuthenticatedMember()
+            && (
+              ownsStudentDocByProfile(existing().studentDocId)
+              || ('studentUid' in existing() && existing().studentUid == request.auth.uid)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'dismissed', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(notifId) && isActiveAdmin();
+    }
+
+    // 11. Admin Activity Logs
+    match /admin_activity_logs/{logId} {
+      allow get: if isValidId(logId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+      allow create: if isValidId(logId) && isActiveAdmin()
+        && isValidAdminActivityLog(incoming())
+        && incoming().id == logId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 12. Library Settings
+    match /library_settings/{settingId} {
+      allow get: if isValidId(settingId) && isAuthenticatedMember();
+      allow list: if isAuthenticatedMember();
+      allow create, update: if isValidId(settingId) && isSuperAdmin()
+        && isValidLibrarySettings(incoming())
+        && incoming().id == settingId
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 13. System Meta (Non-PII directory initialization sentinel status)
+    match /system_meta/{metaId} {
+      allow get: if isValidId(metaId) && metaId == 'seed_status';
+      allow list: if isActiveAdmin();
+      allow create, update: if isValidId(metaId) && metaId == 'seed_status' && isActiveAdmin()
+        && isValidSeedStatus(incoming())
+        && incoming().id == metaId
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(metaId) && isSuperAdmin();
+    }
+  }
+}
